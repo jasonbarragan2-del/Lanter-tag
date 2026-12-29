@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 22. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 23. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -191,7 +191,7 @@ renderer.setAnimationLoop(()=>{
       }
       if((n||h.hold)&&!h.anchor&&h.pad.hapticActuators&&h.pad.hapticActuators[0])h.pad.hapticActuators[0].pulse(.4,30);
       h.anchor=h.hold||(n?p:null);h.prev=cur;
-      h.mesh.position.copy(rig.worldToLocal((h.hold||p).clone()));
+      h.mesh.position.copy(rig.worldToLocal((h.hold||p).clone()));h.mesh.quaternion.copy(h.grip.quaternion);
       const x=h.pad.axes[2]||0;
       if(h.side==='right'){
         if(Math.abs(x)>.7&&!turned){
@@ -274,6 +274,12 @@ async function login(){
   }catch(e){account='PlayFab sign-in failed: '+e.message+'. ';}
 }
 function ball(r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),new THREE.MeshLambertMaterial({color:c}));scene.add(m);return m;}
+function fingers(hand){
+  for(const x of [-.055,0,.055]){
+    const f=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.13),hand.material);
+    f.position.set(x,0,-.12);f.rotation.y=-x*3;hand.add(f);
+  }
+}
 function monkey(head){
   const face=new THREE.MeshLambertMaterial({color:'#e0b58a'}),dark=new THREE.MeshBasicMaterial({color:'#111111'});
   const part=(r,mat,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);head.add(m);};
@@ -291,7 +297,7 @@ function limbs(a){
   });
 }
 function avatar(id){
-  if(!avatars[id]){avatars[id]=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(avatars[id][0]);}
+  if(!avatars[id]){avatars[id]=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(avatars[id][0]);fingers(avatars[id][1]);fingers(avatars[id][2]);}
   return avatars[id];
 }
 function drop(id){
@@ -310,7 +316,7 @@ function wire(c){
   c.on('data',d=>{
     if(d.peers)d.peers.forEach(connect);
     if(d.it){it=d.it;safeUntil=Date.now()+2000;}
-    if(d.pos){const a=avatar(c.peer);a.forEach((m,i)=>{const p=d.pos[i];m.visible=!!p&&d.map===mapName;if(p)m.position.fromArray(p);if(i)m.material.color.set(d.gloves?'#ffd700':'#8b5a2b');});wear(a[0],d.hat);a[0].rotation.y=d.yaw||0;limbs(a);}
+    if(d.pos){const a=avatar(c.peer);a.forEach((m,i)=>{const p=d.pos[i];m.visible=!!p&&d.map===mapName;if(p)m.position.fromArray(p);if(i)m.material.color.set(d.gloves?'#ffd700':'#8b5a2b');});wear(a[0],d.hat);if(d.rq)d.rq.forEach((q,i)=>a[i+1].quaternion.fromArray(q));a[0].rotation.y=d.yaw||0;limbs(a);}
   });
   c.on('close',()=>{
     const wasHost=c.peer.startsWith('lanterntag-');drop(c.peer);
@@ -345,7 +351,7 @@ setInterval(()=>{
   if(!me||!me.open)return;
   const vr=renderer.xr.isPresenting,head=V().setFromMatrixPosition(camera.matrixWorld);
   const hp=hands.map(h=>vr&&h.pad?rig.localToWorld(h.mesh.position.clone()):null);
-  send({pos:[head,...hp].map(p=>p&&p.toArray()),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
+  send({pos:[head,...hp].map(p=>p&&p.toArray()),rq:hands.map(h=>rig.quaternion.clone().multiply(h.mesh.quaternion).toArray()),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
   const others=Object.keys(peers);
   if(it===me.id&&Date.now()>safeUntil){
     for(const id of others){
@@ -513,7 +519,8 @@ window.cheat=(move,head,dt,vr)=>{
   hover.position.set(head.x,head.y-.8,head.z).add(move);hover.rotation.y=Math.atan2(f.x,f.z);
 };
 // mirror beside the shop
-const MX=7.6,me2=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(me2[0]);
+const MX=7.6,me2=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(me2[0]);fingers(me2[1]);fingers(me2[2]);
+hands.forEach(h=>fingers(h.mesh));
 const pane=new THREE.Mesh(new THREE.BoxGeometry(.02,3,6),new THREE.MeshBasicMaterial({color:'#bfe8ff',transparent:true,opacity:.15,depthWrite:false}));pane.position.set(MX,1.5,6.4);scene.add(pane);
 [[1.5,3.4,.1,3],[1.5,9.4,.1,3],[3,6.4,6,.1],[.05,6.4,6,.1]].forEach(([y,z,d,h])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.1,h,d),new THREE.MeshBasicMaterial({color:'#c9a24a'}));m.position.set(MX,y,z);scene.add(m);});
 setInterval(()=>{
@@ -521,7 +528,7 @@ setInterval(()=>{
   const flip=p=>p.set(2*MX-p.x,p.y,p.z);
   me2[0].visible=near;me2[0].position.copy(flip(head.clone()));
   me2[0].rotation.y=-new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y;
-  hands.forEach((h,i)=>{const m=me2[i+1];m.visible=near&&vr&&!!h.pad;if(m.visible){m.position.copy(flip(rig.localToWorld(h.mesh.position.clone())));m.material.color.set(save.gloves?'#ffd700':'#8b5a2b');}});
+  hands.forEach((h,i)=>{const m=me2[i+1];m.visible=near&&vr&&!!h.pad;if(m.visible){m.position.copy(flip(rig.localToWorld(h.mesh.position.clone())));const q=rig.quaternion.clone().multiply(h.mesh.quaternion);m.quaternion.set(q.x,-q.y,-q.z,q.w);m.material.color.set(save.gloves?'#ffd700':'#8b5a2b');}});
   wear(me2[0],save.hat);limbs(me2);
 },33);
 pads.slice(menu).forEach(p=>{p.m.visible=false;p.m.scale.setScalar(.35);p.sp.scale.set(2,.38,1);});
@@ -532,7 +539,7 @@ setInterval(()=>{
   if(down&&!pressed&&allowed){
     menuOpen=!menuOpen;
     const head=V().setFromMatrixPosition(camera.matrixWorld),f=V().set(0,0,-1).transformDirection(camera.matrixWorld);f.y=0;f.normalize();
-    pads.slice(menu).forEach((p,i)=>{p.m.position.copy(head).addScaledVector(f,.6).add(V().set(-f.z,0,f.x).multiplyScalar(i%2?.4:-.4));p.m.position.y-=i<2?.05:.4;p.m.visible=menuOpen;});
+    pads.slice(menu,menu+4).forEach((p,i)=>{p.m.position.copy(head).addScaledVector(f,.6).add(V().set(-f.z,0,f.x).multiplyScalar(i%2?.4:-.4));p.m.position.y-=i<2?.05:.4;p.m.visible=menuOpen;});
   }
   pressed=down;
 },50);
