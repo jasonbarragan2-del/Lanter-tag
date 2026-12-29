@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 10. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 11. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -111,7 +111,7 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
 }).catch(()=>noVR('VR blocked on this page'));
 
 const recent=[];
-const MAX_RUN=0.44,MAX_JUMP=3; // speed limits in metres per second
+const MAX_RUN=2,MAX_JUMP=3; // speed limits in metres per second
 function limit(v,run,up){const h=Math.hypot(v.x,v.z);if(h>run){v.x*=run/h;v.z*=run/h;}if(v.y>up)v.y=up;return v;}
 const vel=V(),clock=new THREE.Clock();
 let turned=false;
@@ -179,7 +179,7 @@ renderer.setAnimationLoop(()=>{
     const p=head.clone();p.y-=drop;const before=p.clone(),n=pushOut(p,r);
     if(n){const fix=p.sub(before);rig.position.add(fix);head.add(fix);
       const into=vel.dot(n);if(into<0)vel.addScaledVector(n,-into);
-      if(n.y>.7&&!touches){vel.x*=.9;vel.z*=.9;}}
+      if(n.y>.7&&!touches){vel.x*=.7;vel.z*=.7;}}
   }
   if(rig.position.y<-8){rig.position.set(0,0,8);vel.set(0,0,0);}
 
