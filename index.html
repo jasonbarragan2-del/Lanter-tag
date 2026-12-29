@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 21. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 22. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -57,7 +57,19 @@ function build(name){
   const [sky,floor,wall]=MAPS[name],size=name==='staff'?24:60,h=size/2;
   scene.background.set(sky);scene.fog.color.set(sky);
   let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
-  block(0,-.5,0,size,1,size,floor);
+  const slab=(x1,x2,y1,y2,z1,z2,c)=>block((x1+x2)/2,(y1+y2)/2,(z1+z2)/2,x2-x1,y2-y1,z2-z1,c);
+  if(name!=='arena')block(0,-.5,0,size,1,size,floor);
+  else{
+    // floor with a hole for the trapdoor
+    slab(-30,-29,-1,0,-30,30,floor);slab(-27,30,-1,0,-30,30,floor);slab(-29,-27,-1,0,-30,-1,floor);slab(-29,-27,-1,0,1,30,floor);
+    // tunnel under the west wall
+    const t='#5a5468';
+    slab(-40,-26.5,-3.5,-3,-1.5,1.5,t);slab(-27,-26.5,-3,-1,-1,1,t);slab(-40,-27,-3,-1,-1.5,-1,t);slab(-40,-27,-3,-1,1,1.5,t);slab(-40,-30,-1,-.5,-1.5,1.5,t);
+    // staff room
+    const g='#c9a24a';
+    slab(-50,-40,-3.5,-3,-5,5,'#7a2f3a');slab(-50,-39.5,1,1.5,-5.5,5.5,g);slab(-50.5,-50,-3,1,-5,5,g);slab(-50,-39.5,-3,1,-5.5,-5,g);slab(-50,-39.5,-3,1,5,5.5,g);
+    slab(-40,-39.5,-3,1,-5,-1,g);slab(-40,-39.5,-3,1,1,5,g);slab(-40,-39.5,-1,1,-1,1,g);
+  }
   [[0,-h,size,1],[0,h,size,1],[-h,0,1,size],[h,0,1,size]].forEach(a=>block(a[0],3.5,a[1],a[2],7,a[3],wall));
   const clear=(x,z)=>Math.abs(x)<11&&z>-13&&z<14;
   if(name==='backrooms'){
@@ -65,7 +77,7 @@ function build(name){
     for(let x=-25;x<=25;x+=7)for(let z=-25;z<=25;z+=7)if(!clear(x,z))rnd()<.5?block(x,2,z,6,4,.4,wall):block(x,2,z,.4,4,6,wall);
   }else if(name!=='staff'){
     for(let i=0;i<90;i++){
-      const x=rnd()*54-27,z=rnd()*54-27;if(clear(x,z))continue;
+      const x=rnd()*54-27,z=rnd()*54-27;if(clear(x,z)||(name==='arena'&&x<-22&&Math.abs(z)<7))continue;
       if(name==='forest'){const t=3+rnd()*3;block(x,t/2,z,.7,t,.7,'#6b4a2f');block(x,t+.5,z,2.6,1,2.6,'#2f8a45');}
       else if(name==='caves'){const t=1+rnd()*5,w=1+rnd()*2.5;block(x,t/2,z,w,t,w,'#6a5d52');if(i%3===0)block(x+2,7,z,3,2,3,'#38302b');}
       else{const t=.8+rnd()*3.5,w=1+rnd()*2;block(x,t/2,z,w,t,w,'#8a7fb0');}
@@ -376,7 +388,7 @@ function go(name){
   build(name);rig.position.set(0,0,8);vel.set(0,0,0);recent.length=0;reset();
   hands.forEach(h=>{h.hold=null;h.prev=null;});
 }
-['arena','caves','backrooms','forest','staff'].forEach((n,i)=>pad(-6,4+i*1.6,MAPS[n][1],()=>'Map: '+n,()=>go(n)));
+['arena','caves','backrooms','forest'].forEach((n,i)=>pad(-6,4+i*1.6,MAPS[n][1],()=>'Map: '+n,()=>go(n)));
 Object.keys(ITEMS).forEach((id,i)=>pad(6,4+i*1.6,'#ffd166',()=>{
   const [name,cost]=ITEMS[id],on=id==='gloves'?save.gloves:save.hat===id;
   return name+(on?' (on)':save.own.includes(id)?' (owned)':': '+cost+' coins');
@@ -439,8 +451,8 @@ $('join').onclick=async()=>{
   joinRoom();
 };
 const toolPads=pads.length;
-pad(-2,11,'#4da3ff',()=>'Kick hammer'+(hammer==='kick'?' (holding)':''),()=>hammer=hammer==='kick'?'':'kick');
-pad(2,11,'#ff3b3b',()=>'Ban hammer'+(hammer==='ban'?' (holding)':''),()=>hammer=hammer==='ban'?'':'ban');
+pad(-47,-2,'#4da3ff',()=>'Kick hammer'+(hammer==='kick'?' (holding)':''),()=>hammer=hammer==='kick'?'':'kick');
+pad(-47,2,'#ff3b3b',()=>'Ban hammer'+(hammer==='ban'?' (holding)':''),()=>hammer=hammer==='ban'?'':'ban');
 const tool=new THREE.Group();
 const handle=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,.4),new THREE.MeshBasicMaterial({color:'#6b4a2f'}));handle.position.z=-.2;
 const hammerHead=new THREE.Mesh(new THREE.BoxGeometry(.26,.16,.16),new THREE.MeshBasicMaterial());hammerHead.position.z=-.42;
@@ -454,7 +466,7 @@ async function strike(peer){
   c.send({kick:true});note(hammer==='ban'?'Player banned':'Player kicked');
 }
 setInterval(()=>{
-  pads.slice(toolPads,toolPads+2).forEach(p=>p.m.visible=myRank>0&&mapName==='staff');
+  pads.slice(toolPads,toolPads+2).forEach(p=>p.m.visible=myRank>0&&mapName==='arena');
   const h=hands.find(o=>o.side==='right'&&o.pad);
   tool.visible=!!(hammer&&h&&renderer.xr.isPresenting);
   if(tool.visible){
@@ -476,7 +488,7 @@ setInterval(()=>{
   for(const id in tags)if(!peers[id]){scene.remove(tags[id]);delete tags[id];}
 },50);
 const tagPad=pads.length;
-pad(0,11,'#ffd700',()=>'Owner tag: '+(showTag?'ON':'OFF'),()=>showTag=!showTag);
+pad(-47,0,'#ffd700',()=>'Owner tag: '+(showTag?'ON':'OFF'),()=>showTag=!showTag);
 const menu=pads.length;let menuOpen=false,pressed=false;
 pad(0,0,'#b06cff',()=>'Speed boost: '+(boost?'ON':'OFF'),()=>boost=!boost);
 pad(0,0,'#4de0c0',()=>'Long arms: '+(longArms?'ON':'OFF'),()=>longArms=!longArms);
@@ -493,7 +505,8 @@ window.cheat=(move,head,dt,vr)=>{
   else{
     const x=l?.pad.axes[2]||0,z=l?.pad.axes[3]||0;f.y=0;f.normalize();
     move.copy(f).multiplyScalar(-z).add(V().set(-f.z,0,f.x).multiplyScalar(x)).multiplyScalar(speed*.75*dt);
-    let ground=0;for(const b of boxes)if(head.x>b.min.x&&head.x<b.max.x&&head.z>b.min.z&&head.z<b.max.z&&b.max.y<head.y)ground=Math.max(ground,b.max.y);
+    let ground=-100;for(const b of boxes)if(head.x>b.min.x&&head.x<b.max.x&&head.z>b.min.z&&head.z<b.max.z&&b.max.y<head.y)ground=Math.max(ground,b.max.y);
+    if(ground===-100)ground=0;
     move.y=(ground+.9-head.y)*Math.min(1,5*dt);
   }
   move.y=Math.min(move.y,Math.max(0,6.5-head.y));
@@ -513,7 +526,7 @@ setInterval(()=>{
 },33);
 pads.slice(menu).forEach(p=>{p.m.visible=false;p.m.scale.setScalar(.35);p.sp.scale.set(2,.38,1);});
 setInterval(()=>{
-  pads[tagPad].m.visible=myRank===2&&mapName==='staff';
+  pads[tagPad].m.visible=myRank===2&&mapName==='arena';
   const l=hands.find(o=>o.side==='left'&&o.pad),down=!!l?.pad.buttons[4]?.pressed;
   const allowed=myRank>0||staff;
   if(down&&!pressed&&allowed){
@@ -523,6 +536,25 @@ setInterval(()=>{
   }
   pressed=down;
 },50);
+pads.slice(toolPads,toolPads+2).concat(pads[tagPad]).forEach(p=>p.m.position.y=-2.85);
+// trapdoor and red lever
+let doorOpen=false;
+const door=new THREE.Mesh(new THREE.BoxGeometry(2,.15,2),new THREE.MeshLambertMaterial({color:'#8a5a2b'}));door.position.set(-28,-.075,0);scene.add(door);
+const doorBox=new THREE.Box3().setFromObject(door);
+function setDoor(){
+  const i=boxes.indexOf(doorBox);if(i>=0)boxes.splice(i,1);
+  door.visible=mapName==='arena'&&!doorOpen;if(door.visible)boxes.push(doorBox);
+}
+const baseBuild=build;build=name=>{baseBuild(name);doorOpen=false;setDoor();};
+setDoor();
+const leverAt=pads.length;
+pad(-26,1.8,'#ff0000',()=>'Lever: trapdoor '+(doorOpen?'OPEN':'closed'),()=>{
+  if(!staff&&!myRank)return note('Staff only');
+  doorOpen=!doorOpen;setDoor();
+});
+const stick=new THREE.Mesh(new THREE.BoxGeometry(.08,.45,.08),new THREE.MeshBasicMaterial({color:'#ff0000'}));stick.position.y=.3;pads[leverAt].m.add(stick);
+pads[leverAt].sp.position.y=.85;
+setInterval(()=>{pads[leverAt].m.visible=mapName==='arena';stick.rotation.z=doorOpen?-.6:.6;},100);
 (async()=>{
   for(let i=0;i<20&&!pf;i++)await new Promise(r=>setTimeout(r,500));
   if(pf){myRank=await rankOf(pf.PlayFabId);if(myRank)staff=true;}
