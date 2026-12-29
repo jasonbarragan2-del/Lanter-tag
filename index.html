@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 18. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 19. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -394,7 +394,8 @@ setInterval(()=>{
     if(!p.m.visible)continue;
     const at=p.m.position;
     const hit=vr?hands.some(h=>h.pad&&rig.localToWorld(h.mesh.position.clone()).distanceTo(at)<.45):Math.hypot(head.x-at.x,head.z-at.z)<.6;
-    if(hit&&Date.now()>ready){ready=Date.now()+1500;p.use();break;}
+    if(!hit)p.inside=false;
+    if(hit&&!p.inside&&Date.now()>ready){p.inside=true;ready=Date.now()+1500;p.use();break;}
   }
 },80);
 login().then(async()=>{
@@ -443,7 +444,9 @@ tool.add(handle,hammerHead);rig.add(tool);
 async function strike(peer){
   const c=peers[peer];if(!c||Date.now()<modReady)return;modReady=Date.now()+3000;
   if(myRank<=(ranks[peer]||0))return note('You cannot do that to them');
-  if(hammer==='ban'){const r=await cloud('banPlayer',{id:ids[peer]});if(!r?.ok)return note('Ban failed');}
+  if(!ids[peer])return note('That player is not signed in to PlayFab');
+  note(hammer==='ban'?'Banning...':'Kicking...');
+  if(hammer==='ban'){const r=await cloud('banPlayer',{id:ids[peer]});if(!r?.ok)return note('Ban failed. Check CloudScript revision');}
   c.send({kick:true});note(hammer==='ban'?'Player banned':'Player kicked');
 }
 setInterval(()=>{
@@ -454,7 +457,12 @@ setInterval(()=>{
     tool.position.copy(h.grip.position);tool.quaternion.copy(h.grip.quaternion);hammerHead.material.color.set(hammer==='ban'?'#ff3b3b':'#4da3ff');
     rig.updateMatrixWorld();
     const tip=hammerHead.getWorldPosition(V());
-    if(h.pad.buttons[0]?.pressed)for(const id in peers)if(avatars[id]?.[0].visible&&tip.distanceTo(avatars[id][0].position)<.6){strike(id);break;}
+    if(h.pad.buttons[0]?.pressed&&Date.now()>=modReady){
+      const near=Object.keys(peers).filter(id=>avatars[id]?.[0].visible);
+      const hit=near.find(id=>{const at=avatars[id][0].position.clone();if(tip.distanceTo(at)<.8)return true;at.y-=.45;return tip.distanceTo(at)<.8;});
+      if(hit)strike(hit);
+      else{modReady=Date.now()+1500;note(!Object.keys(peers).length?'No players connected. Join a room first':!near.length?'Nobody is on this map':'Too far away');}
+    }
   }
   for(const id in peers){
     const a=avatars[id];if(!a)continue;
