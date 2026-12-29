@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 20. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 21. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -148,7 +148,7 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
 }).catch(()=>noVR('VR blocked on this page'));
 
 const recent=[];
-let boost=false,longArms=false,showTag=true;
+let flying=false,riding=false,boost=false,longArms=false,showTag=true;
 const MAX_RUN=3,MAX_JUMP=3; // speed limits in metres per second
 function limit(v,run,up){const h=Math.hypot(v.x,v.z);if(h>run){v.x*=run/h;v.z*=run/h;}if(v.y>up)v.y=up;return v;}
 const vel=V(),clock=new THREE.Clock();
@@ -212,6 +212,7 @@ renderer.setAnimationLoop(()=>{
     }
     move.copy(vel).multiplyScalar(dt);
   }
+  if(window.cheat)window.cheat(move,head,dt,vr);
   rig.position.add(move);head.add(move);
   const spheres=vr?[[0,.2],[.15,.2]]:[[0,.2],[1.2,.4]];
   for(const [drop,r] of spheres){
@@ -479,14 +480,46 @@ pad(0,11,'#ffd700',()=>'Owner tag: '+(showTag?'ON':'OFF'),()=>showTag=!showTag);
 const menu=pads.length;let menuOpen=false,pressed=false;
 pad(0,0,'#b06cff',()=>'Speed boost: '+(boost?'ON':'OFF'),()=>boost=!boost);
 pad(0,0,'#4de0c0',()=>'Long arms: '+(longArms?'ON':'OFF'),()=>longArms=!longArms);
+pad(0,0,'#ff8c42',()=>'Fly (hold A): '+(flying?'ON':'OFF'),()=>{flying=!flying;riding=false;});
+pad(0,0,'#ff5d73',()=>'Hover board: '+(riding?'ON':'OFF'),()=>{riding=!riding;flying=false;});
+const hover=new THREE.Mesh(new THREE.BoxGeometry(.45,.06,1),new THREE.MeshBasicMaterial({color:'#b06cff'}));hover.visible=false;scene.add(hover);
+window.cheat=(move,head,dt,vr)=>{
+  hover.visible=riding&&vr;
+  if(!vr||!(flying||riding))return;
+  const l=hands.find(o=>o.side==='left'&&o.pad),r=hands.find(o=>o.side==='right'&&o.pad);
+  const f=V().set(0,0,-1).transformDirection(camera.matrixWorld),speed=boost?12:8;
+  vel.set(0,0,0);recent.length=0;move.set(0,0,0);
+  if(flying){if(r?.pad.buttons[4]?.pressed)move.copy(f).multiplyScalar(speed*dt);}
+  else{
+    const x=l?.pad.axes[2]||0,z=l?.pad.axes[3]||0;f.y=0;f.normalize();
+    move.copy(f).multiplyScalar(-z).add(V().set(-f.z,0,f.x).multiplyScalar(x)).multiplyScalar(speed*.75*dt);
+    let ground=0;for(const b of boxes)if(head.x>b.min.x&&head.x<b.max.x&&head.z>b.min.z&&head.z<b.max.z&&b.max.y<head.y)ground=Math.max(ground,b.max.y);
+    move.y=(ground+.9-head.y)*Math.min(1,5*dt);
+  }
+  move.y=Math.min(move.y,Math.max(0,6.5-head.y));
+  hover.position.set(head.x,head.y-.8,head.z).add(move);hover.rotation.y=Math.atan2(f.x,f.z);
+};
+// mirror beside the shop
+const MX=7.6,me2=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(me2[0]);
+const pane=new THREE.Mesh(new THREE.BoxGeometry(.02,3,6),new THREE.MeshBasicMaterial({color:'#bfe8ff',transparent:true,opacity:.15,depthWrite:false}));pane.position.set(MX,1.5,6.4);scene.add(pane);
+[[1.5,3.4,.1,3],[1.5,9.4,.1,3],[3,6.4,6,.1],[.05,6.4,6,.1]].forEach(([y,z,d,h])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.1,h,d),new THREE.MeshBasicMaterial({color:'#c9a24a'}));m.position.set(MX,y,z);scene.add(m);});
+setInterval(()=>{
+  const head=V().setFromMatrixPosition(camera.matrixWorld),vr=renderer.xr.isPresenting,near=head.x<MX&&Math.abs(head.z-6.4)<6;
+  const flip=p=>p.set(2*MX-p.x,p.y,p.z);
+  me2[0].visible=near;me2[0].position.copy(flip(head.clone()));
+  me2[0].rotation.y=-new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y;
+  hands.forEach((h,i)=>{const m=me2[i+1];m.visible=near&&vr&&!!h.pad;if(m.visible){m.position.copy(flip(rig.localToWorld(h.mesh.position.clone())));m.material.color.set(save.gloves?'#ffd700':'#8b5a2b');}});
+  wear(me2[0],save.hat);limbs(me2);
+},33);
 pads.slice(menu).forEach(p=>{p.m.visible=false;p.m.scale.setScalar(.35);p.sp.scale.set(2,.38,1);});
 setInterval(()=>{
   pads[tagPad].m.visible=myRank===2&&mapName==='staff';
   const l=hands.find(o=>o.side==='left'&&o.pad),down=!!l?.pad.buttons[4]?.pressed;
-  if(down&&!pressed&&myRank===2){
+  const allowed=myRank>0||staff;
+  if(down&&!pressed&&allowed){
     menuOpen=!menuOpen;
     const head=V().setFromMatrixPosition(camera.matrixWorld),f=V().set(0,0,-1).transformDirection(camera.matrixWorld);f.y=0;f.normalize();
-    pads.slice(menu).forEach((p,i)=>{p.m.position.copy(head).addScaledVector(f,.6).add(V().set(-f.z,0,f.x).multiplyScalar(i?.4:-.4));p.m.position.y-=.15;p.m.visible=menuOpen;});
+    pads.slice(menu).forEach((p,i)=>{p.m.position.copy(head).addScaledVector(f,.6).add(V().set(-f.z,0,f.x).multiplyScalar(i%2?.4:-.4));p.m.position.y-=i<2?.05:.4;p.m.visible=menuOpen;});
   }
   pressed=down;
 },50);
