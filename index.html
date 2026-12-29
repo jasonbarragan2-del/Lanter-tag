@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 3. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -154,7 +154,7 @@ renderer.setAnimationLoop(()=>{
     move.copy(vel).multiplyScalar(dt);
   }
   rig.position.add(move);head.add(move);
-  const spheres=vr?[[0,.2],[.3,.2]]:[[0,.2],[1.2,.4]];
+  const spheres=vr?[[0,.2],[.15,.2]]:[[0,.2],[1.2,.4]];
   for(const [drop,r] of spheres){
     const p=head.clone();p.y-=drop;const before=p.clone(),n=pushOut(p,r);
     if(n){const fix=p.sub(before);rig.position.add(fix);head.add(fix);
