@@ -16,11 +16,11 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 13. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 14. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
-const scene=new THREE.Scene();scene.background=new THREE.Color('#2b2350');scene.fog=new THREE.Fog('#2b2350',15,45);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#2b2350');scene.fog=new THREE.Fog('#2b2350',20,70);
 const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100);camera.rotation.order='YXZ';camera.position.y=1.6;
 const rig=new THREE.Group();rig.add(camera);scene.add(rig);rig.position.set(0,0,8);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);
@@ -28,14 +28,34 @@ scene.add(new THREE.HemisphereLight('#cfc6ff','#2d4a38',.9));
 const sun=new THREE.DirectionalLight('#ffe2b0',.6);sun.position.set(5,10,3);scene.add(sun);
 
 const boxes=[];
+const level=new THREE.Group();scene.add(level);
 function block(x,y,z,w,h,d,c){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));
-  m.position.set(x,y,z);scene.add(m);boxes.push(new THREE.Box3().setFromObject(m));
+  m.position.set(x,y,z);level.add(m);boxes.push(new THREE.Box3().setFromObject(m));
 }
-block(0,-.5,0,30,1,30,'#3f7a55');
-[[0,-15,30,1],[0,15,30,1],[-15,0,1,30],[15,0,1,30]].forEach(a=>block(a[0],2.5,a[1],a[2],5,a[3],'#5d5488'));
-[[-6,-4,2,1],[-3,-6,2,2],[0,-8,3,3],[6,-3,1.5,4],[7,5,3,1.2],[-7,6,2,2.5],[3,2,1.5,.6]].forEach(b=>block(b[0],b[3]/2,b[1],b[2],b[3],b[2],'#8a7fb0'));
-
+const MAPS={arena:['#2b2350','#3f7a55','#5d5488'],caves:['#0d0b10','#4a4038','#38302b'],backrooms:['#b9a85a','#8c7b3c','#d6c671'],forest:['#86b7d9','#3c6b32','#2f4a2a'],staff:['#1c2b3a','#7a2f3a','#c9a24a']};
+let mapName='arena';
+function build(name){
+  mapName=name;boxes.length=0;level.clear();
+  const [sky,floor,wall]=MAPS[name],size=name==='staff'?24:60,h=size/2;
+  scene.background.set(sky);scene.fog.color.set(sky);
+  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  block(0,-.5,0,size,1,size,floor);
+  [[0,-h,size,1],[0,h,size,1],[-h,0,1,size],[h,0,1,size]].forEach(a=>block(a[0],3.5,a[1],a[2],7,a[3],wall));
+  const clear=(x,z)=>Math.abs(x)<11&&z>-13&&z<14;
+  if(name==='backrooms'){
+    block(0,4.25,0,size,.5,size,'#e8e0b0');
+    for(let x=-25;x<=25;x+=7)for(let z=-25;z<=25;z+=7)if(!clear(x,z))rnd()<.5?block(x,2,z,6,4,.4,wall):block(x,2,z,.4,4,6,wall);
+  }else if(name!=='staff'){
+    for(let i=0;i<90;i++){
+      const x=rnd()*54-27,z=rnd()*54-27;if(clear(x,z))continue;
+      if(name==='forest'){const t=3+rnd()*3;block(x,t/2,z,.7,t,.7,'#6b4a2f');block(x,t+.5,z,2.6,1,2.6,'#2f8a45');}
+      else if(name==='caves'){const t=1+rnd()*5,w=1+rnd()*2.5;block(x,t/2,z,w,t,w,'#6a5d52');if(i%3===0)block(x+2,7,z,3,2,3,'#38302b');}
+      else{const t=.8+rnd()*3.5,w=1+rnd()*2;block(x,t/2,z,w,t,w,'#8a7fb0');}
+    }
+  }else{block(0,.4,-6,5,.8,2,'#c9a24a');block(-7,1,-2,2,2,2,'#4de0c0');block(7,1.5,-2,2,3,2,'#ff5d73');}
+}
+build('arena');
 function pushOut(p,r){
   let normal=null;
   for(const b of boxes){
@@ -78,7 +98,7 @@ const hud=document.getElementById('hud');
 const sign=document.createElement('canvas');sign.width=512;sign.height=96;
 const tex=new THREE.CanvasTexture(sign);
 const board=new THREE.Mesh(new THREE.PlaneGeometry(6,1.125),new THREE.MeshBasicMaterial({map:tex,transparent:true}));
-board.position.set(0,5,-14.4);scene.add(board);
+board.position.set(0,5,-11.8);scene.add(board);
 let shown='';
 function say(t){
   if(t===shown)return;shown=t;hud.textContent=t;
@@ -210,7 +230,7 @@ renderer.setAnimationLoop(()=>{
 const TITLE_ID='160455'; // paste your PlayFab Title ID here (never the secret key)
 const $=id=>document.getElementById(id),info=t=>$('net').textContent=t;
 const peers={},avatars={},audios={};
-let me,mic=null,it=null,host=false,safeUntil=0,account='';
+let pf=null,me,mic=null,it=null,host=false,safeUntil=0,account='';
 async function login(){
   if(!TITLE_ID)return;
   try{
@@ -218,7 +238,7 @@ async function login(){
     if(!id){id=crypto.randomUUID();try{localStorage.setItem('lt-id',id);}catch(e){}}
     const r=await fetch(`https://${TITLE_ID}.playfabapi.com/Client/LoginWithCustomID`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({TitleId:TITLE_ID,CustomId:id,CreateAccount:true})});
     const j=await r.json();if(!r.ok)throw new Error(j.errorMessage);
-    account='PlayFab signed in. ';
+    pf=j.data;account='PlayFab signed in. ';
   }catch(e){account='PlayFab sign-in failed: '+e.message+'. ';}
 }
 function ball(r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),new THREE.MeshLambertMaterial({color:c}));scene.add(m);return m;}
@@ -242,7 +262,7 @@ function wire(c){
   c.on('data',d=>{
     if(d.peers)d.peers.forEach(connect);
     if(d.it){it=d.it;safeUntil=Date.now()+2000;}
-    if(d.pos)avatar(c.peer).forEach((m,i)=>{const p=d.pos[i];m.visible=!!p;if(p)m.position.fromArray(p);});
+    if(d.pos){const a=avatar(c.peer);a.forEach((m,i)=>{const p=d.pos[i];m.visible=!!p&&d.map===mapName;if(p)m.position.fromArray(p);if(i)m.material.color.set(d.gloves?'#ffd700':'#e8925a');});wear(a[0],d.hat);}
   });
   c.on('close',()=>{
     const wasHost=c.peer.startsWith('lanterntag-');drop(c.peer);
@@ -277,18 +297,78 @@ setInterval(()=>{
   if(!me||!me.open)return;
   const vr=renderer.xr.isPresenting,head=V().setFromMatrixPosition(camera.matrixWorld);
   const hp=hands.map(h=>vr&&h.pad?rig.localToWorld(h.mesh.position.clone()):null);
-  send({pos:[head,...hp].map(p=>p&&p.toArray())});
+  send({pos:[head,...hp].map(p=>p&&p.toArray()),map:mapName,hat:save.hat,gloves:save.gloves});
   const others=Object.keys(peers);
   if(it===me.id&&Date.now()>safeUntil){
     for(const id of others){
-      const a=avatars[id];if(!a)continue;
+      const a=avatars[id];if(!a||!a[0].visible)continue;
       const t=a[0].position;
-      if(vr?hp.some(p=>p&&p.distanceTo(t)<.45):head.distanceTo(t)<1.2){setIt(id);break;}
+      if(vr?hp.some(p=>p&&p.distanceTo(t)<.45):head.distanceTo(t)<1.2){setIt(id);earn(1);break;}
     }
   }
   for(const id of others)if(avatars[id])avatars[id][0].material.color.set(id===it?'#ff5d73':'#4de0c0');
   say(others.length?(it===me.id?'You are it!':'Run from the red player!'):'Waiting for friends…');
 },66);
+</script>
+<script>
+let save={coins:0,own:[],hat:'',gloves:false},staff=false;
+try{Object.assign(save,JSON.parse(localStorage.getItem('lt-save')));}catch(e){}
+const keep=()=>{try{localStorage.setItem('lt-save',JSON.stringify(save));}catch(e){}};
+const ITEMS={party:['Party hat',5],halo:['Halo',10],crown:['Crown',20],gloves:['Gold gloves',15]};
+function wear(head,hat){
+  if(head.userData.hat===hat)return;head.userData.hat=hat;head.clear();
+  const shape={party:[new THREE.ConeGeometry(.16,.4,12),'#ff5d73',.4],halo:[new THREE.TorusGeometry(.2,.03,8,24),'#fff4a0',.42],crown:[new THREE.CylinderGeometry(.19,.15,.16,8,1,true),'#ffd700',.3]}[hat];
+  if(!shape)return;
+  const m=new THREE.Mesh(shape[0],new THREE.MeshBasicMaterial({color:shape[1],side:THREE.DoubleSide}));
+  m.position.y=shape[2];if(hat==='halo')m.rotation.x=Math.PI/2;head.add(m);
+}
+const pads=[];
+function label(text){
+  const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');
+  g.fillStyle='#000a';g.fillRect(0,0,512,96);g.fillStyle='#fff';g.font='bold 40px system-ui';g.textAlign='center';g.fillText(text,256,62);
+  return new THREE.CanvasTexture(c);
+}
+function pad(x,z,color,text,use){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(.5,.3,.5),new THREE.MeshBasicMaterial({color}));m.position.set(x,.15,z);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:label(text())}));sp.scale.set(1.5,.28,1);sp.position.y=.6;m.add(sp);scene.add(m);
+  pads.push({m,sp,text,use,last:''});
+}
+function note(t){$('net').textContent=t;const s=board.userData;s.text=t;s.until=Date.now()+3000;if(!s.mesh){s.mesh=new THREE.Sprite(new THREE.SpriteMaterial({depthTest:false}));s.mesh.scale.set(1.2,.22,1);s.mesh.position.set(0,-.25,-1.2);camera.add(s.mesh);}s.mesh.material.map=label(t);s.mesh.visible=true;}
+function earn(n){save.coins+=n;keep();}
+function go(name){
+  if(name==='staff'&&!staff)return note('Staff only');
+  build(name);rig.position.set(0,0,8);vel.set(0,0,0);recent.length=0;reset();
+  hands.forEach(h=>{h.hold=null;h.prev=null;});
+}
+['arena','caves','backrooms','forest','staff'].forEach((n,i)=>pad(-6,4+i*1.6,MAPS[n][1],()=>'Map: '+n,()=>go(n)));
+Object.keys(ITEMS).forEach((id,i)=>pad(6,4+i*1.6,'#ffd166',()=>{
+  const [name,cost]=ITEMS[id],on=id==='gloves'?save.gloves:save.hat===id;
+  return name+(on?' (on)':save.own.includes(id)?' (owned)':': '+cost+' coins');
+},()=>{
+  const cost=ITEMS[id][1];
+  if(!save.own.includes(id)){if(save.coins<cost)return note('You have '+save.coins+' coins');save.coins-=cost;save.own.push(id);}
+  if(id==='gloves')save.gloves=!save.gloves;else save.hat=save.hat===id?'':id;
+  keep();note('Coins left: '+save.coins);
+}));
+let ready=0,caught=0;
+setInterval(()=>{
+  const head=V().setFromMatrixPosition(camera.matrixWorld),vr=renderer.xr.isPresenting;
+  if(!window.online){const c=bots.filter(b=>b.tagged).length;if(c>caught)earn(c-caught);caught=c;}
+  hands.forEach(h=>h.mesh.material.color.set(save.gloves?'#ffd700':'#e8925a'));
+  const b=board.userData;if(b.mesh&&Date.now()>b.until)b.mesh.visible=false;
+  for(const p of pads){
+    const t=p.text();if(t!==p.last){p.sp.material.map=label(t);p.last=t;}
+    const at=p.m.position;
+    const hit=vr?hands.some(h=>h.pad&&rig.localToWorld(h.mesh.position.clone()).distanceTo(at)<.45):Math.hypot(head.x-at.x,head.z-at.z)<.6;
+    if(hit&&Date.now()>ready){ready=Date.now()+1500;p.use();break;}
+  }
+},80);
+login().then(async()=>{
+  if(!pf)return note(account||'No PlayFab sign-in');
+  note('Your PlayFab ID: '+pf.PlayFabId);
+  const r=await fetch(`https://${TITLE_ID}.playfabapi.com/Client/GetUserReadOnlyData`,{method:'POST',headers:{'Content-Type':'application/json','X-Authorization':pf.SessionTicket},body:JSON.stringify({Keys:['staff']})});
+  const j=await r.json();staff=j.data?.Data?.staff?.Value==='true';
+});
 </script>
 </body>
 </html>
