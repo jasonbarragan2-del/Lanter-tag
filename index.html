@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 16. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 17. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -358,6 +358,7 @@ setInterval(()=>{
   const b=board.userData;if(b.mesh&&Date.now()>b.until)b.mesh.visible=false;
   for(const p of pads){
     const t=p.text();if(t!==p.last){p.sp.material.map=label(t);p.last=t;}
+    if(!p.m.visible)continue;
     const at=p.m.position;
     const hit=vr?hands.some(h=>h.pad&&rig.localToWorld(h.mesh.position.clone()).distanceTo(at)<.45):Math.hypot(head.x-at.x,head.z-at.z)<.6;
     if(hit&&Date.now()>ready){ready=Date.now()+1500;p.use();break;}
@@ -413,7 +414,7 @@ async function strike(peer){
   c.send({kick:true});note(hammer==='ban'?'Player banned':'Player kicked');
 }
 setInterval(()=>{
-  pads.slice(toolPads).forEach(p=>p.m.visible=myRank>0);
+  pads.slice(toolPads).forEach(p=>p.m.visible=myRank>0&&mapName==='staff');
   const h=hands.find(o=>o.side==='right'&&o.pad);
   tool.visible=!!(hammer&&h&&renderer.xr.isPresenting);
   if(tool.visible){
