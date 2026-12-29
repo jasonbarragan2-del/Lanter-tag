@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 3. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 4. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -110,6 +110,7 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   }).catch(()=>noVR('VR blocked on this page'));
 }).catch(()=>noVR('VR blocked on this page'));
 
+const recent=[];
 const vel=V(),clock=new THREE.Clock();
 let turned=false;
 function headPos(){camera.updateWorldMatrix(true,false);return V().setFromMatrixPosition(camera.matrixWorld);}
@@ -124,7 +125,7 @@ renderer.setAnimationLoop(()=>{
       h.mesh.visible=!!h.pad;
       if(!h.pad)continue;
       const raw=rig.localToWorld(h.grip.position.clone());
-      if(h.anchor&&raw.clone().sub(h.anchor).dot(h.normal)>.02)h.anchor=null;
+      if(h.anchor&&raw.clone().sub(h.anchor).dot(h.normal)>.008)h.anchor=null;
       if(!h.anchor){
         const p=raw.clone(),n=pushOut(p,.09);
         if(n){h.anchor=p;h.normal=n;if(h.pad.hapticActuators&&h.pad.hapticActuators[0])h.pad.hapticActuators[0].pulse(.4,30);}
@@ -143,8 +144,14 @@ renderer.setAnimationLoop(()=>{
   }
   if(touches){
     move.divideScalar(touches).clampLength(0,.25);
-    vel.lerp(move.clone().divideScalar(dt).multiplyScalar(1.15),.35).clampLength(0,9);
+    vel.lerp(move.clone().divideScalar(dt).multiplyScalar(1.15),.5).clampLength(0,9);
+    recent.push(vel.clone());if(recent.length>8)recent.shift();
   }else{
+    if(recent.length){
+      const best=recent.reduce((a,b)=>b.length()>a.length()?b:a);
+      if(best.length()>1.2)vel.copy(best).multiplyScalar(1.4).clampLength(0,9);
+      recent.length=0;
+    }
     vel.y-=9.8*dt;
     if(!vr){
       const y=camera.rotation.y,f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
