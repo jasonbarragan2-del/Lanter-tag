@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 23. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 24. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -275,11 +275,13 @@ async function login(){
 }
 function ball(r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),new THREE.MeshLambertMaterial({color:c}));scene.add(m);return m;}
 function fingers(hand){
-  for(const x of [-.055,0,.055]){
-    const f=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.13),hand.material);
-    f.position.set(x,0,-.12);f.rotation.y=-x*3;hand.add(f);
-  }
+  hand.userData.tips=[-.055,0,.055].map(x=>{
+    const knuckle=new THREE.Group();knuckle.position.set(x,0,-.065);knuckle.rotation.y=-x*3;
+    const f=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.13),hand.material);f.position.z=-.06;
+    knuckle.add(f);hand.add(knuckle);return knuckle;
+  });
 }
+function curl(hand,c){if(c)hand.userData.tips.forEach((k,i)=>k.rotation.x=-c[i]*1.5);}
 function monkey(head){
   const face=new THREE.MeshLambertMaterial({color:'#e0b58a'}),dark=new THREE.MeshBasicMaterial({color:'#111111'});
   const part=(r,mat,x,y,z,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);head.add(m);};
@@ -316,7 +318,7 @@ function wire(c){
   c.on('data',d=>{
     if(d.peers)d.peers.forEach(connect);
     if(d.it){it=d.it;safeUntil=Date.now()+2000;}
-    if(d.pos){const a=avatar(c.peer);a.forEach((m,i)=>{const p=d.pos[i];m.visible=!!p&&d.map===mapName;if(p)m.position.fromArray(p);if(i)m.material.color.set(d.gloves?'#ffd700':'#8b5a2b');});wear(a[0],d.hat);if(d.rq)d.rq.forEach((q,i)=>a[i+1].quaternion.fromArray(q));a[0].rotation.y=d.yaw||0;limbs(a);}
+    if(d.pos){const a=avatar(c.peer);a.forEach((m,i)=>{const p=d.pos[i];m.visible=!!p&&d.map===mapName;if(p)m.position.fromArray(p);if(i)m.material.color.set(d.gloves?'#ffd700':'#8b5a2b');});wear(a[0],d.hat);if(d.fc)d.fc.forEach((c,i)=>curl(a[i+1],c));if(d.rq)d.rq.forEach((q,i)=>a[i+1].quaternion.fromArray(q));a[0].rotation.y=d.yaw||0;limbs(a);}
   });
   c.on('close',()=>{
     const wasHost=c.peer.startsWith('lanterntag-');drop(c.peer);
@@ -351,7 +353,7 @@ setInterval(()=>{
   if(!me||!me.open)return;
   const vr=renderer.xr.isPresenting,head=V().setFromMatrixPosition(camera.matrixWorld);
   const hp=hands.map(h=>vr&&h.pad?rig.localToWorld(h.mesh.position.clone()):null);
-  send({pos:[head,...hp].map(p=>p&&p.toArray()),rq:hands.map(h=>rig.quaternion.clone().multiply(h.mesh.quaternion).toArray()),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
+  send({pos:[head,...hp].map(p=>p&&p.toArray()),fc:hands.map(h=>h.curl),rq:hands.map(h=>rig.quaternion.clone().multiply(h.mesh.quaternion).toArray()),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
   const others=Object.keys(peers);
   if(it===me.id&&Date.now()>safeUntil){
     for(const id of others){
@@ -521,6 +523,11 @@ window.cheat=(move,head,dt,vr)=>{
 // mirror beside the shop
 const MX=7.6,me2=[ball(.25,'#8b5a2b'),ball(.09,'#8b5a2b'),ball(.09,'#8b5a2b')];monkey(me2[0]);fingers(me2[1]);fingers(me2[2]);
 hands.forEach(h=>fingers(h.mesh));
+setInterval(()=>hands.forEach((h,i)=>{
+  if(!h.pad)return;
+  const t=h.pad.buttons[0]?.value||0,g=h.pad.buttons[1]?.value||0;
+  h.curl=h.side==='left'?[g,g,t]:[t,g,g];curl(h.mesh,h.curl);curl(me2[i+1],h.curl);
+}),30);
 const pane=new THREE.Mesh(new THREE.BoxGeometry(.02,3,6),new THREE.MeshBasicMaterial({color:'#bfe8ff',transparent:true,opacity:.15,depthWrite:false}));pane.position.set(MX,1.5,6.4);scene.add(pane);
 [[1.5,3.4,.1,3],[1.5,9.4,.1,3],[3,6.4,6,.1],[.05,6.4,6,.1]].forEach(([y,z,d,h])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.1,h,d),new THREE.MeshBasicMaterial({color:'#c9a24a'}));m.position.set(MX,y,z);scene.add(m);});
 setInterval(()=>{
