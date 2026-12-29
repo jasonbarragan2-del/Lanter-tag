@@ -154,7 +154,7 @@ renderer.setAnimationLoop(()=>{
     move.copy(vel).multiplyScalar(dt);
   }
   rig.position.add(move);head.add(move);
-  const spheres=vr?[[0,.2],[.6,.25]]:[[0,.2],[1.2,.4]];
+  const spheres=vr?[[0,.2],[.3,.2]]:[[0,.2],[1.2,.4]];
   for(const [drop,r] of spheres){
     const p=head.clone();p.y-=drop;const before=p.clone(),n=pushOut(p,r);
     if(n){const fix=p.sub(before);rig.position.add(fix);head.add(fix);
