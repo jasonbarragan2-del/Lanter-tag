@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 19. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 20. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -148,6 +148,7 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
 }).catch(()=>noVR('VR blocked on this page'));
 
 const recent=[];
+let boost=false,longArms=false,showTag=true;
 const MAX_RUN=3,MAX_JUMP=3; // speed limits in metres per second
 function limit(v,run,up){const h=Math.hypot(v.x,v.z);if(h>run){v.x*=run/h;v.z*=run/h;}if(v.y>up)v.y=up;return v;}
 const vel=V(),clock=new THREE.Clock();
@@ -164,6 +165,7 @@ renderer.setAnimationLoop(()=>{
       h.mesh.visible=!!h.pad;
       if(!h.pad)continue;
       const raw=rig.localToWorld(h.grip.position.clone());
+      if(longArms)raw.sub(head).multiplyScalar(1.6).add(head);
       const cur=h.grip.position.clone(),p=raw.clone(),n=pushOut(p,.09);
       const grip=!!(h.pad.buttons[1]&&h.pad.buttons[1].pressed);
       if(!grip)h.hold=null;else if(!h.hold&&n)h.hold=p.clone();
@@ -173,7 +175,7 @@ renderer.setAnimationLoop(()=>{
         const lift=push.dot(n);
         if(n.y>.7){if(lift<0)push.addScaledVector(n,-lift);ground=true;}
         else push.copy(n).multiplyScalar(Math.max(0,lift));
-        move.add(push.multiplyScalar(1)).add(p.clone().sub(raw));touches++;
+        move.add(push.multiplyScalar((boost?2:1)*(longArms?1.6:1))).add(p.clone().sub(raw));touches++;
       }
       if((n||h.hold)&&!h.anchor&&h.pad.hapticActuators&&h.pad.hapticActuators[0])h.pad.hapticActuators[0].pulse(.4,30);
       h.anchor=h.hold||(n?p:null);h.prev=cur;
@@ -192,14 +194,14 @@ renderer.setAnimationLoop(()=>{
     move.divideScalar(touches).clampLength(0,.35);
     if(!held&&!ground)move.y+=(Math.min(vel.y,0)-9.8*dt)*dt;
     vel.lerp(move.clone().divideScalar(dt).multiplyScalar(1),.5);
-    limit(vel,MAX_RUN,MAX_JUMP);
-    if(!held)limit(move,MAX_RUN*dt,MAX_JUMP*dt);
+    limit(vel,MAX_RUN*(boost?2:1),MAX_JUMP);
+    if(!held)limit(move,MAX_RUN*(boost?2:1)*dt,MAX_JUMP*dt);
     recent.push(vel.clone());if(recent.length>8)recent.shift();
   }else{
     if(recent.length){
       const best=recent.reduce((a,b)=>b.length()>a.length()?b:a);
       if(best.length()>1.2)vel.copy(best).clampLength(0,12);
-      limit(vel,MAX_RUN,MAX_JUMP);
+      limit(vel,MAX_RUN*(boost?2:1),MAX_JUMP);
       recent.length=0;
     }
     vel.y-=9.8*dt;
@@ -330,7 +332,7 @@ setInterval(()=>{
   if(!me||!me.open)return;
   const vr=renderer.xr.isPresenting,head=V().setFromMatrixPosition(camera.matrixWorld);
   const hp=hands.map(h=>vr&&h.pad?rig.localToWorld(h.mesh.position.clone()):null);
-  send({pos:[head,...hp].map(p=>p&&p.toArray()),yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
+  send({pos:[head,...hp].map(p=>p&&p.toArray()),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
   const others=Object.keys(peers);
   if(it===me.id&&Date.now()>safeUntil){
     for(const id of others){
@@ -407,7 +409,7 @@ login().then(async()=>{
 </script>
 <script>
 let myRank=0,hammer='',modReady=0;
-const ids={},ranks={},tags={},NAMES=['','ADMIN','OWNER'];
+const hidden={},ids={},ranks={},tags={},NAMES=['','ADMIN','OWNER'];
 async function cloud(name,args){
   if(!pf)return null;
   try{
@@ -421,6 +423,7 @@ wire=c=>{
   baseWire(c);
   c.on('open',()=>c.send({hi:pf.PlayFabId}));
   c.on('data',async d=>{
+    if(d.pos)hidden[c.peer]=d.notag;
     if(d.hi){ids[c.peer]=d.hi;ranks[c.peer]=await rankOf(d.hi);}
     if(d.kick){
       const theirs=await rankOf(ids[c.peer]);
@@ -450,11 +453,11 @@ async function strike(peer){
   c.send({kick:true});note(hammer==='ban'?'Player banned':'Player kicked');
 }
 setInterval(()=>{
-  pads.slice(toolPads).forEach(p=>p.m.visible=myRank>0&&mapName==='staff');
+  pads.slice(toolPads,toolPads+2).forEach(p=>p.m.visible=myRank>0&&mapName==='staff');
   const h=hands.find(o=>o.side==='right'&&o.pad);
   tool.visible=!!(hammer&&h&&renderer.xr.isPresenting);
   if(tool.visible){
-    tool.position.copy(h.grip.position);tool.quaternion.copy(h.grip.quaternion);hammerHead.material.color.set(hammer==='ban'?'#ff3b3b':'#4da3ff');
+    tool.position.copy(h.mesh.position);tool.quaternion.copy(h.grip.quaternion);hammerHead.material.color.set(hammer==='ban'?'#ff3b3b':'#4da3ff');
     rig.updateMatrixWorld();
     const tip=hammerHead.getWorldPosition(V());
     if(h.pad.buttons[0]?.pressed&&Date.now()>=modReady){
@@ -467,9 +470,25 @@ setInterval(()=>{
   for(const id in peers){
     const a=avatars[id];if(!a)continue;
     if(ranks[id]&&!tags[id]){tags[id]=new THREE.Sprite(new THREE.SpriteMaterial({map:label(NAMES[ranks[id]])}));tags[id].scale.set(1,.19,1);scene.add(tags[id]);}
-    if(tags[id]){tags[id].visible=a[0].visible;tags[id].position.copy(a[0].position).y+=.75;}
+    if(tags[id]){tags[id].visible=a[0].visible&&!hidden[id];tags[id].position.copy(a[0].position).y+=.75;}
   }
   for(const id in tags)if(!peers[id]){scene.remove(tags[id]);delete tags[id];}
+},50);
+const tagPad=pads.length;
+pad(0,11,'#ffd700',()=>'Owner tag: '+(showTag?'ON':'OFF'),()=>showTag=!showTag);
+const menu=pads.length;let menuOpen=false,pressed=false;
+pad(0,0,'#b06cff',()=>'Speed boost: '+(boost?'ON':'OFF'),()=>boost=!boost);
+pad(0,0,'#4de0c0',()=>'Long arms: '+(longArms?'ON':'OFF'),()=>longArms=!longArms);
+pads.slice(menu).forEach(p=>{p.m.visible=false;p.m.scale.setScalar(.35);p.sp.scale.set(2,.38,1);});
+setInterval(()=>{
+  pads[tagPad].m.visible=myRank===2&&mapName==='staff';
+  const l=hands.find(o=>o.side==='left'&&o.pad),down=!!l?.pad.buttons[4]?.pressed;
+  if(down&&!pressed&&myRank===2){
+    menuOpen=!menuOpen;
+    const head=V().setFromMatrixPosition(camera.matrixWorld),f=V().set(0,0,-1).transformDirection(camera.matrixWorld);f.y=0;f.normalize();
+    pads.slice(menu).forEach((p,i)=>{p.m.position.copy(head).addScaledVector(f,.6).add(V().set(-f.z,0,f.x).multiplyScalar(i?.4:-.4));p.m.position.y-=.15;p.m.visible=menuOpen;});
+  }
+  pressed=down;
 },50);
 (async()=>{
   for(let i=0;i<20&&!pf;i++)await new Promise(r=>setTimeout(r,500));
