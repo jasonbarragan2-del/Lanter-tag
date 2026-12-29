@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 14. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 15. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -369,6 +369,70 @@ login().then(async()=>{
   const r=await fetch(`https://${TITLE_ID}.playfabapi.com/Client/GetUserReadOnlyData`,{method:'POST',headers:{'Content-Type':'application/json','X-Authorization':pf.SessionTicket},body:JSON.stringify({Keys:['staff']})});
   const j=await r.json();staff=j.data?.Data?.staff?.Value==='true';
 });
+</script>
+<script>
+let myRank=0,hammer='',modReady=0;
+const ids={},ranks={},tags={},NAMES=['','ADMIN','OWNER'];
+async function cloud(name,args){
+  if(!pf)return null;
+  try{
+    const r=await fetch(`https://${TITLE_ID}.playfabapi.com/Client/ExecuteCloudScript`,{method:'POST',headers:{'Content-Type':'application/json','X-Authorization':pf.SessionTicket},body:JSON.stringify({FunctionName:name,FunctionParameter:args})});
+    const j=await r.json();return j.data?.FunctionResult||null;
+  }catch(e){return null;}
+}
+const rankOf=async id=>(await cloud('whoIs',{id}))?.rank||0;
+const baseWire=wire;
+wire=c=>{
+  baseWire(c);
+  c.on('open',()=>c.send({hi:pf.PlayFabId}));
+  c.on('data',async d=>{
+    if(d.hi){ids[c.peer]=d.hi;ranks[c.peer]=await rankOf(d.hi);}
+    if(d.kick){
+      const theirs=await rankOf(ids[c.peer]);
+      if(theirs>myRank){me.destroy();Object.keys(avatars).forEach(drop);note('You were removed by '+NAMES[theirs]);$('join').disabled=true;}
+    }
+  });
+};
+const joinRoom=$('join').onclick;
+$('join').onclick=async()=>{
+  account='';await login();
+  if(!account.startsWith('PlayFab signed in'))return note(account||'Sign in failed');
+  joinRoom();
+};
+const toolPads=pads.length;
+pad(-2,11,'#4da3ff',()=>'Kick hammer'+(hammer==='kick'?' (holding)':''),()=>hammer=hammer==='kick'?'':'kick');
+pad(2,11,'#ff3b3b',()=>'Ban hammer'+(hammer==='ban'?' (holding)':''),()=>hammer=hammer==='ban'?'':'ban');
+const tool=new THREE.Group();
+const handle=new THREE.Mesh(new THREE.BoxGeometry(.05,.05,.4),new THREE.MeshBasicMaterial({color:'#6b4a2f'}));handle.position.z=-.2;
+const top=new THREE.Mesh(new THREE.BoxGeometry(.26,.16,.16),new THREE.MeshBasicMaterial());top.position.z=-.42;
+tool.add(handle,top);rig.add(tool);
+async function strike(peer){
+  const c=peers[peer];if(!c||Date.now()<modReady)return;modReady=Date.now()+3000;
+  if(myRank<=(ranks[peer]||0))return note('You cannot do that to them');
+  if(hammer==='ban'){const r=await cloud('banPlayer',{id:ids[peer]});if(!r?.ok)return note('Ban failed');}
+  c.send({kick:true});note(hammer==='ban'?'Player banned':'Player kicked');
+}
+setInterval(()=>{
+  pads.slice(toolPads).forEach(p=>p.m.visible=myRank>0);
+  const h=hands.find(o=>o.side==='right'&&o.pad);
+  tool.visible=!!(hammer&&h&&renderer.xr.isPresenting);
+  if(tool.visible){
+    tool.position.copy(h.grip.position);tool.quaternion.copy(h.grip.quaternion);top.material.color.set(hammer==='ban'?'#ff3b3b':'#4da3ff');
+    rig.updateMatrixWorld();
+    const tip=top.getWorldPosition(V());
+    if(h.pad.buttons[0]?.pressed)for(const id in peers)if(avatars[id]?.[0].visible&&tip.distanceTo(avatars[id][0].position)<.6){strike(id);break;}
+  }
+  for(const id in peers){
+    const a=avatars[id];if(!a)continue;
+    if(ranks[id]&&!tags[id]){tags[id]=new THREE.Sprite(new THREE.SpriteMaterial({map:label(NAMES[ranks[id]])}));tags[id].scale.set(1,.19,1);scene.add(tags[id]);}
+    if(tags[id]){tags[id].visible=a[0].visible;tags[id].position.copy(a[0].position).y+=.75;}
+  }
+  for(const id in tags)if(!peers[id]){scene.remove(tags[id]);delete tags[id];}
+},50);
+(async()=>{
+  for(let i=0;i<20&&!pf;i++)await new Promise(r=>setTimeout(r,500));
+  if(pf){myRank=await rankOf(pf.PlayFabId);if(myRank)staff=true;}
+})();
 </script>
 </body>
 </html>
