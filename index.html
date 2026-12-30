@@ -16,7 +16,7 @@ button{font:inherit;font-weight:700;background:#ffd166;color:#2b2350;border:0;bo
 <body>
 <div id="ui"><b id="hud">Lantern Tag</b><br>
 <button id="vr" disabled>Checking for VR…</button>
-<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 30. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
+<input id="room" placeholder="Room code" maxlength="12" size="10"><button id="join">Join room with mic</button><button id="mute">Mute mic</button><br><span id="net"></span><br><span>Version 31. Desktop: drag to look, WASD to move, space to jump. VR: push off surfaces with your hands, right stick turns, hold grip to climb.</span></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const V=()=>new THREE.Vector3();
@@ -68,8 +68,8 @@ function build(name){
     slab(-40,-26.5,-3.5,-3,-1.5,1.5,t);slab(-27,-26.5,-3,-1,-1,1,t);slab(-40,-27,-3,-1,-1.5,-1,t);slab(-40,-27,-3,-1,1,1.5,t);slab(-40,-30,-1,-.5,-1.5,1.5,t);
     // staff room
     const g='#c9a24a';
-    slab(-50,-40,-3.5,-3,-5,5,'#7a2f3a');slab(-50,-39.5,1,1.5,-5.5,5.5,g);slab(-50.5,-50,-3,1,-5,5,g);slab(-50,-39.5,-3,1,-5.5,-5,g);slab(-50,-39.5,-3,1,5,5.5,g);
-    slab(-40,-39.5,-3,1,-5,-1,g);slab(-40,-39.5,-3,1,1,5,g);slab(-40,-39.5,-1,1,-1,1,g);
+    slab(-56,-40,-3.5,-3,-8,8,'#7a2f3a');slab(-56,-39.5,1,1.5,-8.5,8.5,g);slab(-56.5,-56,-3,1,-8,8,g);slab(-56,-39.5,-3,1,-8.5,-8,g);slab(-56,-39.5,-3,1,8,8.5,g);
+    slab(-40,-39.5,-3,1,-8,-1,g);slab(-40,-39.5,-3,1,1,8,g);slab(-40,-39.5,-1,1,-1,1,g);
   }
   [[0,-h,size,1],[0,h,size,1],[-h,0,1,size],[h,0,1,size]].forEach(a=>block(a[0],3.5,a[1],a[2],7,a[3],wall));
   const clear=(x,z)=>Math.abs(x)<11&&z>-13&&z<14;
@@ -377,7 +377,7 @@ setInterval(()=>{
   if(!me||!me.open)return;
   const vr=renderer.xr.isPresenting,head=V().setFromMatrixPosition(camera.matrixWorld);
   const hp=hands.map(h=>vr&&h.pad?rig.localToWorld(h.mesh.position.clone()):null);
-  send({pos:[head,...hp].map(p=>p&&p.toArray()),fc:hands.map(h=>h.curl),rq:hands.map(h=>rig.quaternion.clone().multiply(h.mesh.quaternion).toArray()),tool:myRank&&hammer?[hammer,hands.findIndex(h=>h.side==='right')]:null,notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
+  send({pos:[head,...hp].map(p=>p&&p.toArray()),fc:hands.map(h=>h.curl),rq:hands.map(h=>rig.quaternion.clone().multiply(h.mesh.quaternion).toArray()),tool:myRank&&hammer?[hammer,hands.findIndex(h=>h.side==='right')]:null,badge:staff||myRank?save.badge||'':'',admin:!!((staff||myRank)&&save.adminTag),notag:!showTag,yaw:new THREE.Euler().setFromRotationMatrix(camera.matrixWorld,'YXZ').y,map:mapName,hat:save.hat,gloves:save.gloves});
   const others=Object.keys(peers);
   if(it===me.id&&Date.now()>safeUntil){
     for(const id of others){
@@ -454,7 +454,7 @@ login().then(async()=>{
 </script>
 <script>
 let myRank=0,hammer='',modReady=0;
-const hidden={},ids={},ranks={},tags={},NAMES=['','ADMIN','OWNER'];
+const adminTag={},hidden={},ids={},ranks={},tags={},NAMES=['','ADMIN','OWNER'];
 async function cloud(name,args){
   if(!pf)return null;
   try{
@@ -477,12 +477,20 @@ function showHammer(peer,info){
     if(m){m.visible=want;if(want)m.children[1].material.color.set(info[0]==='ban'?'#ff3b3b':'#4da3ff');}
   }
 }
+function setBadge(head,word){
+  if(head.userData.word===word)return;head.userData.word=word;
+  if(head.userData.badge)head.remove(head.userData.badge);head.userData.badge=null;
+  if(!['MOD','ADMIN','OWNER'].includes(word))return;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(.3,.09),new THREE.MeshBasicMaterial({map:label(word),transparent:true}));
+  m.position.set(0,-.5,-.27);m.rotation.y=Math.PI;head.add(m);head.userData.badge=m;
+}
 const baseWire=wire;
 wire=c=>{
   baseWire(c);
   c.on('open',()=>c.send({hi:pf.PlayFabId}));
   c.on('data',async d=>{
-    if(d.pos){hidden[c.peer]=d.notag;showHammer(c.peer,d.tool);}
+    if(d.pos){hidden[c.peer]=d.notag;adminTag[c.peer]=d.admin;
+      const who=avatars[c.peer];if(who)setBadge(who[0],d.badge==='OWNER'&&ranks[c.peer]!==2?'':d.badge);showHammer(c.peer,d.tool);}
     if(d.hi){ids[c.peer]=d.hi;ranks[c.peer]=await rankOf(d.hi);}
     if(d.kick){
       const theirs=await rankOf(ids[c.peer]);
@@ -528,12 +536,24 @@ setInterval(()=>{
   }
   for(const id in peers){
     const a=avatars[id];if(!a)continue;
-    if(ranks[id]&&!tags[id]){tags[id]=new THREE.Sprite(new THREE.SpriteMaterial({map:label(NAMES[ranks[id]])}));tags[id].scale.set(1,.19,1);scene.add(tags[id]);}
-    if(tags[id]){tags[id].visible=a[0].visible&&!hidden[id];tags[id].position.copy(a[0].position).y+=.75;}
+    const word=adminTag[id]?'ADMIN':hidden[id]?'':NAMES[ranks[id]||0];
+    if(word&&tags[id]?.userData.word!==word){
+      if(tags[id])scene.remove(tags[id]);
+      tags[id]=new THREE.Sprite(new THREE.SpriteMaterial({map:label(word)}));tags[id].userData.word=word;tags[id].scale.set(1,.19,1);scene.add(tags[id]);
+    }
+    if(tags[id]){tags[id].visible=a[0].visible&&!!word;tags[id].position.copy(a[0].position).y+=.75;}
   }
   for(const id in tags)if(!peers[id]){scene.remove(tags[id]);delete tags[id];}
 },50);
 showTag=!save.hideTag;
+const badgePad=pads.length;
+[['MOD','#3ddc84'],['ADMIN','#4da3ff'],['OWNER','#ffd700']].forEach(([w,c],i)=>pad(-53,-5+i*2.5,c,()=>w+' badge: '+(save.badge===w?'ON':'OFF'),()=>{save.badge=save.badge===w?'':w;keep();}));
+pad(-53,4,'#ff5d73',()=>'ADMIN tag: '+(save.adminTag?'ON':'OFF'),()=>{save.adminTag=!save.adminTag;keep();});
+pads.slice(badgePad).forEach(p=>p.m.position.y=-2.85);
+setInterval(()=>{
+  pads.slice(badgePad,badgePad+4).forEach((p,i)=>p.m.visible=mapName==='arena'&&(i===2?myRank===2:staff||myRank>0));
+  if(typeof me2!=='undefined')setBadge(me2[0],staff||myRank?save.badge:'');
+},100);
 const tagPad=pads.length;
 pad(-47,0,'#ffd700',()=>'Owner tag: '+(showTag?'ON':'OFF'),()=>{showTag=!showTag;save.hideTag=!showTag;keep();});
 const menu=pads.length;let menuOpen=false,pressed=false;
